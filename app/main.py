@@ -1,14 +1,11 @@
 import argparse
 import os
 import sys
-import json
 import glob
-import pathlib
-import subprocess
-import urllib.parse
 
 from openai import OpenAI
 from app.lsp_client import LSPClient
+from app.tools import lsp_poll_diagnostics, run_tool, skill_body
 
 # Configuration comes from the environment; your_program.sh loads it from .env.
 API_KEY = os.getenv("OPENROUTER_API_KEY")
@@ -91,7 +88,24 @@ TOOLS = [
                         }
                     }
                 }
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "Edit",
+                    "description": "Replace text in a file. old_string must match exactly once.",
+                    "parameters": {
+                        "type": "object",
+                        "required": ["path", "old_string", "new_string"],
+                        "properties": {
+                            "path": {"type": "string"},
+                            "old_string": {"type": "string"},
+                            "new_string": {"type": "string"},
+                        },
+                    },
+                },
             }
+
 ]
 
 LSP_TOOLS = [
@@ -136,39 +150,16 @@ def load_skill_prompt():
         return None
     return (
         "You have access to the following skills:\n\n" + "\n".join(lines) +
-        "\n\nIf a skill matches the user's request, call the Skill tool with its name\n"
+        "\n\nIf a skill matches the user's request, call the skill tool with its name\n"
         "and follow the instructions it returns."
     )
 
-def skill_meta(name):
-    with open(f".claude/skills/{name}/SKILL.md") as f:
-        frontmatter = f.read().split("---", 2)[1]
-    meta = {}
-    for line in frontmatter.splitlines():
-        if ":" in line:
-            key, value = line.split(":", 1)
-            meta[key.strip()] = value.strip()
-    return meta
-
-
-def skill_body(name, skill_args):
-    folder = f".claude/skills/{name}"
-    with open(f".claude/skills/{name}/SKILL.md") as f:
-        body = f.read().split("---", 2)[2].strip()  # everything after frontmatter
-    for i, arg in enumerate(skill_args):
-        body = body.replace(f"$ARGUMENTS[{i}]", arg)
-        body = body.replace(f"${i}", arg)
-    header=(f"Skill: {name} (located at {folder})\n"
-                "Paths in the instruction below are relative to that folder.")
-    body = body.replace("$ARGUMENTS", " ".join(skill_args))
-    return f"{header}\n\n{body}"
-
-DOC_VERSIONS ={}
-DIAG_CURSOR=0
-SHOWN_DIAGS={}
 
 def agent_loop(client, messages, lsp_client=None):
-    while True:
+
+    MAX_STEPS = int(os.getenv("HARNESS_MAX_STEPS", "50"))
+
+    for _ in range(MAX_STEPS):
         if lsp_client and messages[-1]["role"]=="tool":
             diag=lsp_poll_diagnostics(lsp_client)
             if diag:
@@ -204,184 +195,15 @@ def agent_loop(client, messages, lsp_client=None):
             print(response.content, file=sys.stderr)
 
 
-        for tool in chat.choices[0].message.tool_calls or []:
-            try:
-                args = json.loads(tool.function.arguments)
-                if tool.function.name == "Read":
-                    with open(args["path"], "r") as f:
-                        content=f.read()
-                        print(content, file=sys.stderr)
-                        messages.append({
-                            "role": "tool",
-                            "tool_call_id": tool.id,
-                            "content": content
-                        })
-                elif tool.function.name == "Write":
-                    with open(args["path"], "w") as f:
-                        f.write(args["content"])
-                    if lsp_client and os.path.splitext(args["path"])[1] in lsp_client.extension_to_language:
-                        lsp_sync_write(lsp_client, args["path"], args["content"])
-                    messages.append({
-                        "role": "tool",
-                        "tool_call_id": tool.id,
-                        "content": f"Wrote {len(args['content'])} bytes to {args['path']}"
-                    })
-                elif tool.function.name == "bash":
-                    command = args["command"]
-                    print(f"Executing command: {command}", file=sys.stderr)
-                    result = subprocess.run(
-                        command, shell=True, text=True, stdin=subprocess.DEVNULL,
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    ).stdout
-                    messages.append({
-                        "role": "tool",
-                        "tool_call_id": tool.id,
-                        "content": result
-                    })
-                elif tool.function.name == "skill":
-                    content = skill_body(args["name"], args.get("arguments", "").split())
-                    if skill_meta(args["name"]).get("context")=="fork":
-                        #spawn subagent
-                        answer=agent_loop(client, [{"role": "system", "content": content}])
-                        content = f"Skill {args['name']} ran in a separate context and returned: {' '.join(answer.split())}"
-                    messages.append({
-                        "role": "tool",
-                        "tool_call_id": tool.id,
-                        "content": content
-                    })
-                elif tool.function.name == "LSP":
-                    if args["operation"]=="findReferences":
-                        result = lsp_find_references(lsp_client, args)
-                    else:
-                        result = lsp_go_to_definition(lsp_client, args)
-                    messages.append({
-                        "role": "tool",
-                        "tool_call_id": tool.id,
-                        "content": result
-                    })
-            except Exception as e:
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool.id,
-                    "content": f"Error executing {tool.function.name}: {str(e)}"
-                })
-
-def lsp_open(lsp_client, file_path):
-    path=os.path.abspath(file_path)
-    uri=pathlib.Path(path).as_uri()
-
-    if uri not in DOC_VERSIONS:
-        with open(path) as f:
-            text=f.read()
-            lsp_client.notify("textDocument/didOpen",{
-            "textDocument": {
-            "uri": uri,
-            "languageId": lsp_client.extension_to_language.get(os.path.splitext(path)[1]),
-            "version": 1,
-            "text": text
-            }
-        })
-        DOC_VERSIONS[uri] = 1
-    return uri
-
-def lsp_sync_write(lsp_client, file_path, text):
-    uri=pathlib.Path(os.path.abspath(file_path)).as_uri()
-    if uri in DOC_VERSIONS:
-        DOC_VERSIONS[uri] += 1
-        lsp_client.notify("textDocument/didChange", {
-            "textDocument": {
-                "uri": uri,
-                "version": DOC_VERSIONS[uri]
-            },
-            "contentChanges" : [
-                {
-                    "text": text
-                }
-            ]
-        })
-    else:
-        lsp_open(lsp_client, file_path)
-
-def lsp_go_to_definition(lsp_client, args):
-    uri=lsp_open(lsp_client, args["filePath"])
-    result=lsp_client.request("textDocument/definition",{
-        "textDocument": {"uri": uri},
-        "position": {"line": args["line"]-1, "character": args["character"]-1}
-    })
-
-    if isinstance(result, dict) and "result" in result:
-        result=result["result"]
-    if not result:
-        return "No definition found."
-    if isinstance(result, list):
-        result=result[0]
-
-
-    def_path = urllib.parse.unquote(urllib.parse.urlparse(result["uri"]).path)
-    start = result["range"]["start"]
-    return f"Defined in {os.path.relpath(def_path)}:{start['line'] + 1}:{start['character'] + 1}"
-
-def lsp_find_references(lsp_client, args):
-    uri=lsp_open(lsp_client, args["filePath"])
-    result=lsp_client.request("textDocument/references",{
-        "textDocument": {"uri": uri},
-        "position": {"line": args["line"]-1, "character": args["character"]-1},
-        "context": {"includeDeclaration": True}
-    })
-
-    if isinstance(result, dict) and "result" in result:
-        result=result["result"]
-    if not result:
-        return "No references found"
-
-    by_file={}
-    for loc in result:
-        file_path = os.path.relpath(urllib.parse.unquote(urllib.parse.urlparse(loc["uri"]).path))
-        start = loc["range"]["start"]
-        by_file.setdefault(file_path, []).append(f"  Line {start['line'] + 1}:{start['character'] + 1}")
-    out=[f"Found {len(result)} references across {len(by_file)} files:"]
-    for path, lines in by_file.items():
-        out += ["", f"{path}:"] + lines
-    return "\n".join(out)
-
-def lsp_poll_diagnostics(lsp_client):
-    global DIAG_CURSOR
-    r=lsp_client.notifications(after=DIAG_CURSOR, timeout_ms=0)
-    DIAG_CURSOR=r["cursor"]
-
-    #keeping latest cuurent report per file
-    latest={}
-    for n in r["notifications"]:
-        if n.get("method")!="textDocument/publishDiagnostics":
-            continue
-        p=n["params"]
-        version=p.get("version")
-        if version is not None and version != DOC_VERSIONS.get(p["uri"]):
-            continue
-        latest[p["uri"]]=p["diagnostics"]
-
-    #diff each files report against what the model already saw
-    new={}
-    for uri, diags in latest.items():
-        current=set()
-        for d in diags:
-            s=d["range"]["start"]
-            current.add((s["line"]+1, s["character"]+1, d["message"]))
-        fresh = current - SHOWN_DIAGS.get(uri, set())
-        SHOWN_DIAGS[uri] = current
-        if fresh:
-            path=os.path.relpath(urllib.parse.unquote(urllib.parse.urlparse(uri).path))
-            new[path]=sorted(fresh)
-
-    # format
-    if not new:
-        return ""
-    out=["<new-diagnostics>The following new diagnostic issues were detected:"]
-
-    for path, issues in new.items():
-        out+=["", f"{path}:"] + [f"  [Line {l}:{c}] {m}" for l, c, m in issues]
-
-    return "\n".join(out) + "</new-diagnostics>"
+        ctx={"lsp": lsp_client, "client": client, "agent_loop": agent_loop}
+        for tool in response.tool_calls:
+            result=run_tool(tool.function.name, tool.function.arguments, ctx)
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tool.id,
+                "content": result
+            })
+    sys.exit(f"Stopped: step limit of {MAX_STEPS} reached")
 
 def main():
     p = argparse.ArgumentParser()
