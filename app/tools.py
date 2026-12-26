@@ -1,6 +1,8 @@
+import fnmatch
 import os
 import pathlib
 import subprocess
+import sys
 import urllib.parse
 import json
 import signal
@@ -160,13 +162,20 @@ def skill_body(name, skill_args):
 
 ####### tool functions start ###########
 
+def workspace_path(path):
+    root = pathlib.Path.cwd().resolve()
+    full = (root / path).resolve()
+    if not full.is_relative_to(root):
+        raise ValueError(f"{path} is outside the workspace")
+    return full
+
 def read_file(args, ctx):
-    with open(args["path"], "r") as f:
+    with open(workspace_path(args["path"]), "r") as f:
         content = f.read()
     return content
 
 def write_file(args, ctx):
-    with open(args["path"], "w") as f:
+    with open(workspace_path(args["path"]), "w") as f:
         f.write(args["content"])
     lsp=ctx["lsp"]
     if lsp and os.path.splitext(args["path"])[1] in lsp.extension_to_language:
@@ -174,13 +183,13 @@ def write_file(args, ctx):
     return f"Wrote {len(args['content'])} bytes to {args['path']}"
 
 def edit_file(args, ctx):
-    with open(args["path"], "r") as f:
+    with open(workspace_path(args["path"]), "r") as f:
         content = f.read()
     count = content.count(args["old_string"])
     if count != 1:
         raise ValueError(f"old_string must match exactly once, found {count} matches")
     content = content.replace(args["old_string"], args["new_string"])
-    with open(args["path"], "w") as f:
+    with open(workspace_path(args["path"]), "w") as f:
         f.write(content)
     lsp=ctx["lsp"]
     if lsp and os.path.splitext(args["path"])[1] in lsp.extension_to_language:
@@ -220,6 +229,27 @@ def use_lsp(args, ctx):
 
 HANDLERS = {"Read": read_file, "Write": write_file, "bash": execute_bash, "skill": run_skill, "LSP": use_lsp, "Edit": edit_file}
 
+def load_rules(path=".harness/settings.json"):
+    if not os.path.isfile(path):
+        return {}
+    with open(path) as f:
+        return json.load(f)
+
+RULES = load_rules()
+
+def matches(rule, name, args):
+    tool, _, pattern = rule.partition("(")
+    target = args.get("command") or args.get("path") or ""
+    return fnmatch.fnmatchcase(name, tool) and (not pattern or fnmatch.fnmatchcase(target, pattern[:-1]))
+
+def allowed(name, args):
+    if any(matches(rule, name, args) for rule in RULES.get("deny", [])):
+        return False
+    if any(matches(rule, name, args) for rule in RULES.get("ask", [])):
+        print(f"Allow {name} {json.dumps(args)}? [y/N] ", end="", file=sys.stderr, flush=True)
+        return sys.stdin.readline().strip().lower() == "y"
+    return True
+
 def shorten(text):
     if len(text) <= MAX_TOOL_OUTPUT:
         return text
@@ -231,6 +261,9 @@ def run_tool(tool_name, args, ctx):
         return f"Error: unknown tool {tool_name}. Available: {', '.join(HANDLERS)}"
 
     try:
-        return shorten(HANDLERS[tool_name](json.loads(args), ctx))
+        args = json.loads(args)
+        if not allowed(tool_name, args):
+            return "Permission Denied"
+        return shorten(HANDLERS[tool_name](args, ctx))
     except Exception as e:
         return f"Error executing {tool_name}: {e}"
