@@ -5,7 +5,8 @@ import glob
 
 from openai import OpenAI
 from app.lsp_client import LSPClient
-from app.tools import lsp_poll_diagnostics, run_tool, skill_body
+from app.tools import lsp_poll_diagnostics, run_tool, skill_body, HANDLERS
+from app.mcp_client import load_mcp_tools
 
 # Configuration comes from the environment; your_program.sh loads it from .env.
 API_KEY = os.getenv("OPENROUTER_API_KEY")
@@ -233,6 +234,10 @@ def main():
         messages.insert(0, {"role": "system", "content": skills})
 
     lsp_client = LSPClient.from_environment()
+
+    for name, (schema, func) in load_mcp_tools().items():
+        TOOLS.append(schema)
+        HANDLERS[name] = func
 
     result = agent_loop(client, messages, lsp_client=lsp_client)
     print(result)
