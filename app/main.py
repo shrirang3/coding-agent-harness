@@ -14,6 +14,8 @@ API_KEY = os.getenv("OPENROUTER_API_KEY")
 BASE_URL = os.getenv("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
 MODEL = os.getenv("OPENROUTER_MODEL", default="z-ai/glm-5.3:free")
 
+COMPACT_TOKENS = int(os.getenv("HARNESS_COMPACT_TOKENS", "100000"))
+
 TOOLS = [
     {
                 "type": "function",
@@ -168,6 +170,22 @@ def load_skill_prompt():
         "and follow the instructions it returns."
     )
 
+def ask_model(client, messages, tools=None):
+    extra = {"tools": tools} if tools else {}
+    chat = client.chat.completions.create(model=MODEL, messages=messages, **extra)
+    if not chat.choices:
+        raise RuntimeError("no choices in response")
+    return chat
+
+def compact(client, messages):
+    requests = "Summarize the work so far: decisions, file names, results and what is left to do."
+    summary=ask_model(client, messages + [{"role": "user", "content": requests}]).choices[0].message.content
+    if not summary:
+        return  # keep the history rather than replace it with nothing
+    system = [m for m in messages if m["role"]=="system"]
+    task = next((m["content"] for m in messages if m["role"] == "user"), "") #first user msg kept word for word
+    messages[:] = system + [{"role": "user", "content": f"{task}\n\nProgress so far:\n{summary}"}]
+
 
 def agent_loop(client, messages, lsp_client=None):
 
@@ -179,14 +197,7 @@ def agent_loop(client, messages, lsp_client=None):
             if diag:
                 messages[-1]["content"]+= "\n\n"+diag
         tools=TOOLS + LSP_TOOLS if lsp_client else TOOLS
-        chat = client.chat.completions.create(
-            model=MODEL,
-            messages=messages,
-            tools=tools
-        )
-
-        if not chat.choices or len(chat.choices) == 0:
-            raise RuntimeError("no choices in response")
+        chat = ask_model(client, messages, tools=tools)
 
         response=chat.choices[0].message
         messages_dict={"role": response.role, "content": response.content}
@@ -217,6 +228,9 @@ def agent_loop(client, messages, lsp_client=None):
                 "tool_call_id": tool.id,
                 "content": result
             })
+        # we check and compact after execting all current tool calls
+        if chat.usage and chat.usage.prompt_tokens > COMPACT_TOKENS:
+            compact(client, messages)
     sys.exit(f"Stopped: step limit of {MAX_STEPS} reached")
 
 def main():
@@ -242,13 +256,10 @@ def main():
         raise RuntimeError("OPENROUTER_API_KEY is not set. Copy .env.example to .env and add your key.")
 
     client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
-    # skills = load_skill_prompt()
-    # if skills:
-    #     messages.insert(0, {"role": "system", "content": skills})
     notes=[load_skill_prompt()]
     for path in (pathlib.Path("AGENTS.md"), MEMORY):
         if path.exists():
-            notes.append(f" # {path}\n{path.read_text()}")
+            notes.append(f"# {path}\n{path.read_text()}")
     notes = [n for n in notes if n]
     if notes:
         messages.insert(0, {"role": "system", "content": "\n\n".join(notes)})
