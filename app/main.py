@@ -1,13 +1,14 @@
 import argparse
 import json
 import os
+import subprocess
 import sys
 import glob
 import pathlib
 
 from openai import OpenAI
 from app.lsp_client import LSPClient
-from app.tools import lsp_poll_diagnostics, run_tool, skill_body, HANDLERS, MEMORY
+from app.tools import lsp_poll_diagnostics, run_tool, shorten, skill_body, HANDLERS, MEMORY
 from app.mcp_client import load_mcp_tools
 
 # Configuration comes from the environment; your_program.sh loads it from .env.
@@ -257,6 +258,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("-p", required=True)
     p.add_argument("--plan", action="store_true")
+    p.add_argument("--verify")
     args = p.parse_args()
 
     tokens=args.p.split(" ")
@@ -305,6 +307,17 @@ def main():
 
     else:
         result = agent_loop(client, messages, lsp_client=lsp_client)
+
+    if args.verify:
+        for attempt in range(3):
+            check = subprocess.run(args.verify, shell=True, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if check.returncode == 0:
+                break
+            if attempt == 2:
+                sys.exit("Stopped: the check still fails after 3 rounds")
+            print(f"[check failed, round {attempt + 1}]", file=sys.stderr)
+            messages.append({"role": "user", "content": f"The check `{args.verify}` failed:\n{shorten(check.stdout)}"})
+            result = agent_loop(client, messages, lsp_client=lsp_client)
     print(result)
 
 if __name__ == "__main__":
