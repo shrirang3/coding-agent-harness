@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 import sys
 import glob
@@ -247,9 +248,15 @@ def agent_loop(client, messages, lsp_client=None):
             compact(client, messages)
     sys.exit(f"Stopped: step limit of {MAX_STEPS} reached")
 
+def make_plan(client, messages):
+    request = 'Plan this task. Reply only with JSON: {"steps": ["...", "..."]}'
+    reply=ask_model(client, messages + [{"role": "user", "content": request}]).choices[0].message.content
+    return json.loads(reply[reply.index("{"):reply.rindex("}") + 1])["steps"]
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("-p", required=True)
+    p.add_argument("--plan", action="store_true")
     args = p.parse_args()
 
     tokens=args.p.split(" ")
@@ -284,7 +291,20 @@ def main():
         TOOLS.append(schema)
         HANDLERS[name] = func
 
-    result = agent_loop(client, messages, lsp_client=lsp_client)
+    # result = agent_loop(client, messages, lsp_client=lsp_client)
+    # print(result)
+    #running agent loop on each plan steps.
+    if args.plan:
+        steps = make_plan(client, messages)
+        if not steps:
+            sys.exit("No plan returned")
+        for number, step in enumerate(steps, start=1):
+            print(f"[step {number}/{len(steps)}] {step}", file=sys.stderr)
+            messages.append({"role": "user", "content": f"Step {number} of {len(steps)}: {step}"})
+            result = agent_loop(client, messages, lsp_client=lsp_client)
+
+    else:
+        result = agent_loop(client, messages, lsp_client=lsp_client)
     print(result)
 
 if __name__ == "__main__":
