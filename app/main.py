@@ -120,6 +120,19 @@ TOOLS = [
                         "properties": {"fact": {"type": "string", "description": "One short, self-contained fact."}},
                     },
                 },
+            },
+
+            {
+                "type": "function",
+                "function": {
+                    "name": "SearchDocs",
+                    "description": "Search the project's documentation in docs/ and return the most relevant passages. Use it before answering questions about how the project works.",
+                    "parameters": {
+                        "type": "object",
+                        "required": ["query"],
+                        "properties": {"query": {"type": "string", "description": "What to look for, in a few words."}},
+                    },
+                },
             }
 
 ]
@@ -185,6 +198,7 @@ def compact(client, messages):
     system = [m for m in messages if m["role"]=="system"]
     task = next((m["content"] for m in messages if m["role"] == "user"), "") #first user msg kept word for word
     messages[:] = system + [{"role": "user", "content": f"{task}\n\nProgress so far:\n{summary}"}]
+    print("[compacted history]", file=sys.stderr)
 
 
 def agent_loop(client, messages, lsp_client=None):

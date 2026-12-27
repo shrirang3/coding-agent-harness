@@ -6,6 +6,9 @@ import sys
 import urllib.parse
 import json
 import signal
+import collections
+import math
+import re
 
 DOC_VERSIONS ={}
 DIAG_CURSOR=0
@@ -233,7 +236,30 @@ def remember(args, ctx):
         f.write(args["fact"] + "\n")
     return "Saved"
 
-HANDLERS = {"Read": read_file, "Write": write_file, "bash": execute_bash, "skill": run_skill, "LSP": use_lsp, "Edit": edit_file, "Remember": remember}
+
+##rag implementation
+
+def trigrams(text):
+    text = " ".join(re.findall(r"\w+", text.lower()))
+    return collections.Counter(text[i:i + 3] for i in range(len(text) - 2))
+
+def similarity(a, b):
+    shared = sum(a[g] * b[g] for g in a)
+    size = math.sqrt(sum(n * n for n in a.values()) * sum(n * n for n in b.values()))
+    return shared / size if size else 0
+
+
+def search_docs(args, ctx):
+    query = trigrams(args["query"])
+    scored = []
+    for path in pathlib.Path("docs").glob("**/*.md"):
+        for chunk in path.read_text().split("\n\n"):
+            scored.append((similarity(query, trigrams(chunk)), str(path), chunk.strip()))
+    best = [hit for hit in sorted(scored, reverse=True)[:3] if hit[0] > 0.1]
+    return "\n".join(f"{path}: {chunk}" for _, path, chunk in best) or "No results."
+
+
+HANDLERS = {"Read": read_file, "Write": write_file, "bash": execute_bash, "skill": run_skill, "LSP": use_lsp, "Edit": edit_file, "Remember": remember, "SearchDocs": search_docs}
 
 def load_rules(path=".harness/settings.json"):
     if not os.path.isfile(path):
@@ -261,6 +287,7 @@ def shorten(text):
         return text
     half = MAX_TOOL_OUTPUT // 2
     return f"{text[:half]}\n[... {len(text) - 2 * half} characters truncated ...]\n{text[-half:]}"
+
 
 def run_tool(tool_name, args, ctx):
     if tool_name not in HANDLERS:
