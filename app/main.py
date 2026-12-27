@@ -2,10 +2,11 @@ import argparse
 import os
 import sys
 import glob
+import pathlib
 
 from openai import OpenAI
 from app.lsp_client import LSPClient
-from app.tools import lsp_poll_diagnostics, run_tool, skill_body, HANDLERS
+from app.tools import lsp_poll_diagnostics, run_tool, skill_body, HANDLERS, MEMORY
 from app.mcp_client import load_mcp_tools
 
 # Configuration comes from the environment; your_program.sh loads it from .env.
@@ -103,6 +104,18 @@ TOOLS = [
                             "old_string": {"type": "string"},
                             "new_string": {"type": "string"},
                         },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "Remember",
+                    "description": "Save a durable fact about this project for future runs, such as how to run the tests. Do not save secrets, guesses, or details that only matter to the current task.",
+                    "parameters": {
+                        "type": "object",
+                        "required": ["fact"],
+                        "properties": {"fact": {"type": "string", "description": "One short, self-contained fact."}},
                     },
                 },
             }
@@ -229,9 +242,16 @@ def main():
         raise RuntimeError("OPENROUTER_API_KEY is not set. Copy .env.example to .env and add your key.")
 
     client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
-    skills = load_skill_prompt()
-    if skills:
-        messages.insert(0, {"role": "system", "content": skills})
+    # skills = load_skill_prompt()
+    # if skills:
+    #     messages.insert(0, {"role": "system", "content": skills})
+    notes=[load_skill_prompt()]
+    for path in (pathlib.Path("AGENTS.md"), MEMORY):
+        if path.exists():
+            notes.append(f" # {path}\n{path.read_text()}")
+    notes = [n for n in notes if n]
+    if notes:
+        messages.insert(0, {"role": "system", "content": "\n\n".join(notes)})
 
     lsp_client = LSPClient.from_environment()
 

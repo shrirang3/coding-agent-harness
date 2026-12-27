@@ -14,6 +14,8 @@ SHOWN_DIAGS={}
 BASH_TIMEOUT = int(os.getenv("HARNESS_BASH_TIMEOUT", "120"))
 MAX_TOOL_OUTPUT = int(os.getenv("HARNESS_MAX_TOOL_OUTPUT", "30000"))
 
+MEMORY = pathlib.Path(".harness/memory.md")
+
 def lsp_open(lsp_client, file_path):
     path=os.path.abspath(file_path)
     uri=pathlib.Path(path).as_uri()
@@ -225,9 +227,13 @@ def use_lsp(args, ctx):
         result = lsp_go_to_definition(lsp_client, args)
     return result
 
+def remember(args, ctx):
+    MEMORY.parent.mkdir(exist_ok=True)
+    with MEMORY.open("a") as f:
+        f.write(args["fact"] + "\n")
+    return "Saved"
 
-
-HANDLERS = {"Read": read_file, "Write": write_file, "bash": execute_bash, "skill": run_skill, "LSP": use_lsp, "Edit": edit_file}
+HANDLERS = {"Read": read_file, "Write": write_file, "bash": execute_bash, "skill": run_skill, "LSP": use_lsp, "Edit": edit_file, "Remember": remember}
 
 def load_rules(path=".harness/settings.json"):
     if not os.path.isfile(path):
