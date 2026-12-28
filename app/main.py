@@ -6,10 +6,11 @@ import sys
 import glob
 import pathlib
 import concurrent.futures
+import time
 
 from openai import OpenAI
 from app.lsp_client import LSPClient
-from app.tools import lsp_poll_diagnostics, run_tool, shorten, skill_body, HANDLERS, MEMORY
+from app.tools import lsp_poll_diagnostics, run_tool, shorten, skill_body, HANDLERS, MEMORY, trace
 from app.mcp_client import load_mcp_tools
 
 # Configuration comes from the environment; your_program.sh loads it from .env.
@@ -199,9 +200,15 @@ def load_skill_prompt():
 
 def ask_model(client, messages, tools=None):
     extra = {"tools": tools} if tools else {}
+    started = time.monotonic()
     chat = client.chat.completions.create(model=MODEL, messages=messages, **extra)
     if not chat.choices:
         raise RuntimeError("no choices in response")
+    usage = chat.usage
+    trace(type="llm", model=chat.model,
+          input_tokens=usage.prompt_tokens if usage else 0,
+          output_tokens=usage.completion_tokens if usage else 0,
+          duration_ms=round((time.monotonic() - started) * 1000))
     return chat
 
 def compact(client, messages):

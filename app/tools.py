@@ -3,6 +3,7 @@ import os
 import pathlib
 import subprocess
 import sys
+import time
 import urllib.parse
 import json
 import signal
@@ -288,11 +289,15 @@ def shorten(text):
     half = MAX_TOOL_OUTPUT // 2
     return f"{text[:half]}\n[... {len(text) - 2 * half} characters truncated ...]\n{text[-half:]}"
 
+def trace(**events):
+    if path := os.getenv("HARNESS_TRACE"):
+        with open(path, "a") as f:
+            f.write(json.dumps(events) + "\n")
 
 def run_tool(tool_name, args, ctx):
     if tool_name not in HANDLERS:
         return f"Error: unknown tool {tool_name}. Available: {', '.join(HANDLERS)}"
-
+    started = time.monotonic()
     try:
         args = json.loads(args)
         if not allowed(tool_name, args):
@@ -300,3 +305,5 @@ def run_tool(tool_name, args, ctx):
         return shorten(HANDLERS[tool_name](args, ctx))
     except Exception as e:
         return f"Error executing {tool_name}: {e}"
+    finally:
+        trace(type="tool", name=tool_name, duration_ms=round((time.monotonic() - started) * 1000))
