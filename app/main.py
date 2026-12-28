@@ -5,6 +5,7 @@ import subprocess
 import sys
 import glob
 import pathlib
+import concurrent.futures
 
 from openai import OpenAI
 from app.lsp_client import LSPClient
@@ -135,6 +136,17 @@ TOOLS = [
                         "properties": {"query": {"type": "string", "description": "What to look for, in a few words."}},
                     },
                 },
+            },
+            {       "type": "function",
+                    "function": {
+                        "name": "Agent",
+                        "description": "Give an independent task to a subagent with a clean history. It sees only the prompt, and only its final answer comes back. Call it several times in one turn to run tasks in parallel.",
+                        "parameters": {
+                            "type": "object",
+                            "required": ["prompt"],
+                            "properties": {"prompt": {"type": "string", "description": "The full task, with every detail the subagent needs."}},
+                        },
+                    },
             }
 
 ]
@@ -203,7 +215,7 @@ def compact(client, messages):
     print("[compacted history]", file=sys.stderr)
 
 
-def agent_loop(client, messages, lsp_client=None):
+def agent_loop(client, messages, lsp_client=None, tools=None):
 
     MAX_STEPS = int(os.getenv("HARNESS_MAX_STEPS", "50"))
 
@@ -212,7 +224,8 @@ def agent_loop(client, messages, lsp_client=None):
             diag=lsp_poll_diagnostics(lsp_client)
             if diag:
                 messages[-1]["content"]+= "\n\n"+diag
-        tools=TOOLS + LSP_TOOLS if lsp_client else TOOLS
+        if tools is None:
+            tools=TOOLS + LSP_TOOLS if lsp_client else TOOLS
         chat = ask_model(client, messages, tools=tools)
 
         response=chat.choices[0].message
@@ -237,17 +250,42 @@ def agent_loop(client, messages, lsp_client=None):
 
 
         ctx={"lsp": lsp_client, "client": client, "agent_loop": agent_loop}
-        for tool in response.tool_calls:
-            result=run_tool(tool.function.name, tool.function.arguments, ctx)
+        # for tool in response.tool_calls:
+        #     result=run_tool(tool.function.name, tool.function.arguments, ctx)
+        #     messages.append({
+        #         "role": "tool",
+        #         "tool_call_id": tool.id,
+        #         "content": result
+        #     })
+        #The old loop did two jobs at once: run a tool, then save its result. Now they're separate: run everything first, then save the results in order.
+        def run(tool):
+            return run_tool(tool.function.name, tool.function.arguments, ctx)
+
+        calls = response.tool_calls
+        if all(t.function.name == "Agent" for t in calls):
+            #run subagents in parellel
+            with concurrent.futures.ThreadPoolExecutor(4) as pool:
+                results = list(pool.map(run, calls))
+        else:
+            results = [run(tool) for tool in calls]
+
+        for tool, result in zip(calls, results):
             messages.append({
                 "role": "tool",
                 "tool_call_id": tool.id,
                 "content": result
             })
+
         # we check and compact after execting all current tool calls
         if chat.usage and chat.usage.prompt_tokens > COMPACT_TOKENS:
             compact(client, messages)
     sys.exit(f"Stopped: step limit of {MAX_STEPS} reached")
+
+# Without Agent in its tools, a subagent isn't offered a way to start more subagent
+def delegate(args, ctx):
+    tools = [t for t in TOOLS if t["function"]["name"] != "Agent"]
+    return agent_loop(ctx["client"], [{"role": "user", "content": args["prompt"]}], tools=tools)
+HANDLERS["Agent"] = delegate
 
 def make_plan(client, messages):
     request = 'Plan this task. Reply only with JSON: {"steps": ["...", "..."]}'
