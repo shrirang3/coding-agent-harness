@@ -9,4 +9,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       # Raise the upper bound each time you finish a stage.
-      - run: ./check 1-18
+      - run: ./check 1-38
