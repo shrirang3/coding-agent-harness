@@ -9,6 +9,7 @@ import concurrent.futures
 import time
 
 from openai import OpenAI
+import openai
 from app.lsp_client import LSPClient
 from app.tools import lsp_poll_diagnostics, run_tool, shorten, skill_body, HANDLERS, MEMORY, trace
 from app.mcp_client import load_mcp_tools
@@ -17,6 +18,8 @@ from app.mcp_client import load_mcp_tools
 API_KEY = os.getenv("OPENROUTER_API_KEY")
 BASE_URL = os.getenv("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
 MODEL = os.getenv("OPENROUTER_MODEL", default="z-ai/glm-5.3:free")
+
+FALLBACK_MODEL = os.getenv("OPENROUTER_FALLBACK_MODEL")
 
 COMPACT_TOKENS = int(os.getenv("HARNESS_COMPACT_TOKENS", "100000"))
 
@@ -201,7 +204,18 @@ def load_skill_prompt():
 def ask_model(client, messages, tools=None):
     extra = {"tools": tools} if tools else {}
     started = time.monotonic()
-    chat = client.chat.completions.create(model=MODEL, messages=messages, **extra)
+    models = [m for m in (MODEL, FALLBACK_MODEL) if m]
+    for model in models:
+        try:
+            chat = client.chat.completions.create(model=model, messages=messages, **extra)
+            break
+        except (openai.RateLimitError, openai.InternalServerError, openai.APIConnectionError) as e:
+            if model == models[-1]:
+                raise
+            print(f"[{model} failed: {e}, trying fallback]", file=sys.stderr)
+
+
+  
     if not chat.choices:
         raise RuntimeError("no choices in response")
     usage = chat.usage
