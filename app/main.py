@@ -318,6 +318,7 @@ def main():
     p.add_argument("-p", required=True)
     p.add_argument("--plan", action="store_true")
     p.add_argument("--verify")
+    p.add_argument("--session")
     args = p.parse_args()
 
     tokens=args.p.split(" ")
@@ -333,6 +334,11 @@ def main():
         messages=[{"role": "user", "content": skill_body(n, skill_args)} for n in names]
     else:
         messages=[{"role": "user", "content": args.p}]
+
+    if args.session:
+        session=pathlib.Path(".harness/sessions") / f"{pathlib.Path(args.session).name}.json"
+        if session.exists():
+            messages=json.loads(session.read_text()) + messages
 
     if not API_KEY:
         raise RuntimeError("OPENROUTER_API_KEY is not set. Copy .env.example to .env and add your key.")
@@ -377,6 +383,9 @@ def main():
             print(f"[check failed, round {attempt + 1}]", file=sys.stderr)
             messages.append({"role": "user", "content": f"The check `{args.verify}` failed:\n{shorten(check.stdout)}"})
             result = agent_loop(client, messages, lsp_client=lsp_client)
+    if args.session:
+        session.parent.mkdir(parents=True, exist_ok=True)
+        session.write_text(json.dumps([m for m in messages if m["role"] != "system"], indent=2))
     print(result)
 
 if __name__ == "__main__":
