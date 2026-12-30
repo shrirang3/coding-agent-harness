@@ -60,10 +60,10 @@ How the 163 lessons of [Agentic AI from Scratch](https://agentic-ai-from-scratch
 | [Handling Malformed Actions](https://agentic-ai-from-scratch.vercel.app/lessons/03-the-agent-loop/05-handling-malformed-actions/) | [Stage 19](1-loop.md) |
 | [Retries, Backoff & Recovery](https://agentic-ai-from-scratch.vercel.app/lessons/03-the-agent-loop/06-retries-backoff-recovery/) | [Stage 35](7-production.md) |
 | [Streaming an Agent's Steps](https://agentic-ai-from-scratch.vercel.app/lessons/03-the-agent-loop/07-streaming-an-agent-s-steps/) | Read: turn the loop into a stream of events |
-| [Interrupts and Resumption](https://agentic-ai-from-scratch.vercel.app/lessons/03-the-agent-loop/08-interrupts-and-resumption/) | [Stage 36](7-production.md) |
+| [Interrupts and Resumption](https://agentic-ai-from-scratch.vercel.app/lessons/03-the-agent-loop/08-interrupts-and-resumption/) | [Stage 36](7-production.md), [Stage 45](10-running-for-real.md) |
 | [State Machines for Agents](https://agentic-ai-from-scratch.vercel.app/lessons/03-the-agent-loop/09-state-machines-for-agents/) | Read: use fixed transitions when the path is known |
 | [The Loop as a Graph](https://agentic-ai-from-scratch.vercel.app/lessons/03-the-agent-loop/10-the-loop-as-a-graph/) | Read: the loop as nodes and edges, which is LangGraph's model |
-| [Cost and Step Budgets](https://agentic-ai-from-scratch.vercel.app/lessons/03-the-agent-loop/11-cost-and-step-budgets/) | [Stage 20](1-loop.md) |
+| [Cost and Step Budgets](https://agentic-ai-from-scratch.vercel.app/lessons/03-the-agent-loop/11-cost-and-step-budgets/) | [Stage 20](1-loop.md), [Stage 44](10-running-for-real.md) |
 | [Debugging a Stuck Loop](https://agentic-ai-from-scratch.vercel.app/lessons/03-the-agent-loop/12-debugging-a-stuck-loop/) | [Stage 20](1-loop.md) |
 
 ## 4. Memory and context
@@ -136,14 +136,14 @@ How the 163 lessons of [Agentic AI from Scratch](https://agentic-ai-from-scratch
 | [Orchestrator–Worker](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/02-orchestrator-worker/) | [Stage 32](5-planning.md) |
 | [Handoffs Between Agents](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/03-handoffs-between-agents/) | Read: switch the active agent within one conversation |
 | [Supervisor Hierarchies](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/04-supervisor-hierarchies/) | Read: supervisors of supervisors, and what the depth costs |
-| [Shared Blackboards](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/05-shared-blackboards/) | Read: agents cooperate through shared notes |
-| [Debate and Critique](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/06-debate-and-critique/) | Read: debate helps less when all agents share the same mistakes |
+| [Shared Blackboards](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/05-shared-blackboards/) | [Stage 43](9-agent-teams.md) |
+| [Debate and Critique](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/06-debate-and-critique/) | [Stage 42](9-agent-teams.md) |
 | [Agent-to-Agent (A2A) Protocol](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/07-agent-to-agent-a2a-protocol/) | Read: a standard protocol between agents |
-| [Message Passing and Mailboxes](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/08-message-passing-mailboxes/) | Read: message queues between agents |
+| [Message Passing and Mailboxes](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/08-message-passing-mailboxes/) | [Stage 43](9-agent-teams.md) |
 | [Parallel Fan-Out, Fan-In](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/09-parallel-fan-out-fan-in/) | [Stage 32](5-planning.md) |
-| [Role Design and Specialization](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/10-role-design-specialization/) | Read: write each role as a contract |
+| [Role Design and Specialization](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/10-role-design-specialization/) | [Stage 41](9-agent-teams.md) |
 | [Failure Modes of Swarms](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/11-failure-modes-of-swarms/) | [Stage 32](5-planning.md) |
-| [The Cost of Coordination](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/12-cost-of-coordination/) | [Stage 32](5-planning.md) |
+| [The Cost of Coordination](https://agentic-ai-from-scratch.vercel.app/lessons/08-multi-agent-systems/12-cost-of-coordination/) | [Stage 32](5-planning.md), [Stage 44](10-running-for-real.md) |
 
 ## 9. Frameworks
 
@@ -196,12 +196,12 @@ How the 163 lessons of [Agentic AI from Scratch](https://agentic-ai-from-scratch
 | Lesson | Where |
 | --- | --- |
 | [The Agent Threat Model](https://agentic-ai-from-scratch.vercel.app/lessons/12-safety-and-security/01-the-agent-threat-model/) | [Stage 25](3-safety.md) |
-| [Prompt Injection, Direct & Indirect](https://agentic-ai-from-scratch.vercel.app/lessons/12-safety-and-security/02-prompt-injection-direct-indirect/) | [Stage 25](3-safety.md) |
-| [Data Exfiltration Paths](https://agentic-ai-from-scratch.vercel.app/lessons/12-safety-and-security/03-data-exfiltration-paths/) | [Stage 26](3-safety.md) |
-| [Least-Privilege Tools](https://agentic-ai-from-scratch.vercel.app/lessons/12-safety-and-security/04-least-privilege-tools/) | [Stage 26](3-safety.md) |
+| [Prompt Injection, Direct & Indirect](https://agentic-ai-from-scratch.vercel.app/lessons/12-safety-and-security/02-prompt-injection-direct-indirect/) | [Stage 25](3-safety.md), [Stage 40](8-web-research.md) |
+| [Data Exfiltration Paths](https://agentic-ai-from-scratch.vercel.app/lessons/12-safety-and-security/03-data-exfiltration-paths/) | [Stage 26](3-safety.md), [Stage 40](8-web-research.md) |
+| [Least-Privilege Tools](https://agentic-ai-from-scratch.vercel.app/lessons/12-safety-and-security/04-least-privilege-tools/) | [Stage 26](3-safety.md), [Stage 41](9-agent-teams.md) |
 | [Sandboxing with Containers](https://agentic-ai-from-scratch.vercel.app/lessons/12-safety-and-security/05-sandboxing-with-containers/) | [Stage 38](7-production.md) |
 | [Permission Systems](https://agentic-ai-from-scratch.vercel.app/lessons/12-safety-and-security/06-permission-systems/) | [Stage 25](3-safety.md) |
-| [Input & Output Guardrails](https://agentic-ai-from-scratch.vercel.app/lessons/12-safety-and-security/07-input-output-guardrails/) | Read: filters before and after the model |
+| [Input & Output Guardrails](https://agentic-ai-from-scratch.vercel.app/lessons/12-safety-and-security/07-input-output-guardrails/) | [Stage 40](8-web-research.md) |
 | [Secrets and Credentials](https://agentic-ai-from-scratch.vercel.app/lessons/12-safety-and-security/08-secrets-and-credentials/) | [Stage 21](1-loop.md) |
 | [Human-in-the-Loop Design](https://agentic-ai-from-scratch.vercel.app/lessons/12-safety-and-security/09-human-in-the-loop-design/) | [Stage 25](3-safety.md) |
 | [Red-Teaming Your Agent](https://agentic-ai-from-scratch.vercel.app/lessons/12-safety-and-security/10-red-teaming-your-agent/) | [Stage 26](3-safety.md) |
@@ -212,15 +212,15 @@ How the 163 lessons of [Agentic AI from Scratch](https://agentic-ai-from-scratch
 | Lesson | Where |
 | --- | --- |
 | [From Notebook to Service](https://agentic-ai-from-scratch.vercel.app/lessons/13-production-agents/01-from-notebook-to-service/) | [Stage 37](7-production.md) |
-| [Durable Execution](https://agentic-ai-from-scratch.vercel.app/lessons/13-production-agents/02-durable-execution/) | [Stage 36](7-production.md) |
-| [Queues, Workers & Long Jobs](https://agentic-ai-from-scratch.vercel.app/lessons/13-production-agents/03-queues-workers-long-jobs/) | [Stage 37](7-production.md) |
+| [Durable Execution](https://agentic-ai-from-scratch.vercel.app/lessons/13-production-agents/02-durable-execution/) | [Stage 36](7-production.md), [Stage 45](10-running-for-real.md) |
+| [Queues, Workers & Long Jobs](https://agentic-ai-from-scratch.vercel.app/lessons/13-production-agents/03-queues-workers-long-jobs/) | [Stage 37](7-production.md), [Stage 46](10-running-for-real.md) |
 | [Prompt Caching & Latency](https://agentic-ai-from-scratch.vercel.app/lessons/13-production-agents/04-prompt-caching-latency/) | Read: keep the start of the prompt identical, so it is cached |
-| [Cost Control at Scale](https://agentic-ai-from-scratch.vercel.app/lessons/13-production-agents/05-cost-control-at-scale/) | [Stage 33](6-evidence.md) |
+| [Cost Control at Scale](https://agentic-ai-from-scratch.vercel.app/lessons/13-production-agents/05-cost-control-at-scale/) | [Stage 33](6-evidence.md), [Stage 44](10-running-for-real.md) |
 | [Model Routing & Fallbacks](https://agentic-ai-from-scratch.vercel.app/lessons/13-production-agents/06-model-routing-fallbacks/) | [Stage 35](7-production.md) |
 | [Versioning Prompts and Tools](https://agentic-ai-from-scratch.vercel.app/lessons/13-production-agents/07-versioning-prompts-and-tools/) | Read: version prompts and tools like code |
 | [Deploying with Docker](https://agentic-ai-from-scratch.vercel.app/lessons/13-production-agents/08-deploying-with-docker/) | [Stage 38](7-production.md) |
-| [Rate Limits & Backpressure](https://agentic-ai-from-scratch.vercel.app/lessons/13-production-agents/09-rate-limits-backpressure/) | [Stage 35](7-production.md) |
-| [Incident Playbooks](https://agentic-ai-from-scratch.vercel.app/lessons/13-production-agents/10-incident-playbooks/) | Read: decide what to do before it breaks |
+| [Rate Limits & Backpressure](https://agentic-ai-from-scratch.vercel.app/lessons/13-production-agents/09-rate-limits-backpressure/) | [Stage 35](7-production.md), [Stage 46](10-running-for-real.md) |
+| [Incident Playbooks](https://agentic-ai-from-scratch.vercel.app/lessons/13-production-agents/10-incident-playbooks/) | [Stage 46](10-running-for-real.md) |
 
 ## 14. Agent UX
 
@@ -231,9 +231,9 @@ How the 163 lessons of [Agentic AI from Scratch](https://agentic-ai-from-scratch
 | [Approvals & Undo](https://agentic-ai-from-scratch.vercel.app/lessons/14-agent-ux/03-approvals-undo/) | [Stage 25](3-safety.md) |
 | [Chat Is Not the Only Interface](https://agentic-ai-from-scratch.vercel.app/lessons/14-agent-ux/04-chat-is-not-the-only-interface/) | [Stage 37](7-production.md) |
 | [Voice Agents](https://agentic-ai-from-scratch.vercel.app/lessons/14-agent-ux/05-voice-agents/) | Read: latency, turn-taking and interruptions |
-| [Background Agents & Notifications](https://agentic-ai-from-scratch.vercel.app/lessons/14-agent-ux/06-background-agents-notifications/) | [Stage 37](7-production.md) |
+| [Background Agents & Notifications](https://agentic-ai-from-scratch.vercel.app/lessons/14-agent-ux/06-background-agents-notifications/) | [Stage 37](7-production.md), [Stage 46](10-running-for-real.md) |
 | [Generative UI](https://agentic-ai-from-scratch.vercel.app/lessons/14-agent-ux/07-generative-ui/) | Read: let the model choose from safe components |
-| [Trust and Explainability](https://agentic-ai-from-scratch.vercel.app/lessons/14-agent-ux/08-trust-and-explainability/) | Read: show sources and say when unsure |
+| [Trust and Explainability](https://agentic-ai-from-scratch.vercel.app/lessons/14-agent-ux/08-trust-and-explainability/) | [Stage 39](8-web-research.md) |
 
 ## 15. Capstone: your own harness
 
