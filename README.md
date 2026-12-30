@@ -10,13 +10,10 @@ A coding agent in about 1,000 lines of Python, with no agent framework. It reads
 
 ```mermaid
 flowchart LR
-    U["You"] -->|task| L["Agent loop"]
-    L <-->|messages| M["Model"]
-    L <-->|tool calls| P["Permission check"]
-    P <--> T["Tools<br/>files, bash, skills, docs<br/>LSP, MCP, subagents"]
-    L -->|answer| V["Verify"]
-    V -->|fails| L
-    V -->|passes| D["Done"]
+    U[You] --> L[Agent loop]
+    L <--> M[Model]
+    L <--> P[Permissions]
+    P <--> T[Tools]
 ```
 
 The model never does anything itself. It asks for a tool, the harness decides whether to run it, and the result goes back as a message. This repeats until the model answers without asking for a tool.
