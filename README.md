@@ -9,34 +9,14 @@ A coding agent in about 1,000 lines of Python, with no agent framework. It reads
 ## How it fits together
 
 ```mermaid
-flowchart TB
-    CLI["Command line<br/>main.py"]
-    HTTP["HTTP server<br/>server.py"]
-    EVALS["Evals<br/>evals.py"]
-    LOOP["Agent loop<br/>steps, compaction"]
-    MODEL["ask_model<br/>retry, fallback, trace"]
-    LLM[("Model API")]
-    GATE["run_tool<br/>permissions, output limit, trace"]
-    FILES["Read, Write, Edit"]
-    BASH["bash"]
-    KNOW["skill, SearchDocs, Remember"]
-    LSP["LSP client"]
-    MCP["MCP client"]
-    SUB["Agent<br/>up to 4 in parallel"]
-
-    HTTP -->|subprocess| CLI
-    EVALS -->|subprocess| CLI
-    CLI --> LOOP
-    LOOP <--> MODEL
-    MODEL <--> LLM
-    LOOP <-->|tool calls and results| GATE
-    GATE --> FILES
-    GATE --> BASH
-    GATE --> KNOW
-    GATE --> LSP
-    GATE --> MCP
-    GATE --> SUB
-    SUB -->|clean history| LOOP
+flowchart LR
+    U["You"] -->|task| L["Agent loop"]
+    L <-->|messages| M["Model"]
+    L <-->|tool calls| P["Permission check"]
+    P <--> T["Tools<br/>files, bash, skills, docs<br/>LSP, MCP, subagents"]
+    L -->|answer| V["Verify"]
+    V -->|fails| L
+    V -->|passes| D["Done"]
 ```
 
 The model never does anything itself. It asks for a tool, the harness decides whether to run it, and the result goes back as a message. This repeats until the model answers without asking for a tool.
