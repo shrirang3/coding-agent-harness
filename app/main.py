@@ -151,7 +151,21 @@ TOOLS = [
                             "properties": {"prompt": {"type": "string", "description": "The full task, with every detail the subagent needs."}},
                         },
                     },
-            }
+            },
+
+
+            {
+                    "type": "function",
+                    "function": {
+                        "name": "WebSearch",
+                        "description": "Search the web. Use it for recent events, current versions or prices, and facts you are not sure about. Cite the URLs you use.",
+                        "parameters": {
+                            "type": "object",
+                            "required": ["query"],
+                            "properties": {"query": {"type": "string", "description": "What to search for, in a few words."}},
+                        },
+                    },
+                },
 
 ]
 

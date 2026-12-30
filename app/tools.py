@@ -11,6 +11,8 @@ import collections
 import math
 import re
 
+from app.web import web_search
+
 DOC_VERSIONS ={}
 DIAG_CURSOR=0
 SHOWN_DIAGS={}
@@ -204,7 +206,7 @@ def edit_file(args, ctx):
 
 def execute_bash(args, ctx):
     # Commands come from the model, so don't hand them the API key.
-    env = {k: v for k, v in os.environ.items() if k != "OPENROUTER_API_KEY"}
+    env = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY")}
     process = subprocess.Popen(args["command"], shell=True, text=True, stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, env=env)
     try:
@@ -260,7 +262,7 @@ def search_docs(args, ctx):
     return "\n".join(f"{path}: {chunk}" for _, path, chunk in best) or "No results."
 
 
-HANDLERS = {"Read": read_file, "Write": write_file, "bash": execute_bash, "skill": run_skill, "LSP": use_lsp, "Edit": edit_file, "Remember": remember, "SearchDocs": search_docs}
+HANDLERS = {"Read": read_file, "Write": write_file, "bash": execute_bash, "skill": run_skill, "LSP": use_lsp, "Edit": edit_file, "Remember": remember, "SearchDocs": search_docs, "WebSearch":web_search}
 
 def load_rules(path=".harness/settings.json"):
     if not os.path.isfile(path):
