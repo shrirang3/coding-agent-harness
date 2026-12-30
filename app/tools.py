@@ -11,7 +11,7 @@ import collections
 import math
 import re
 
-from app.web import web_search
+from app.web import web_search, fetch_page
 
 DOC_VERSIONS ={}
 DIAG_CURSOR=0
@@ -262,7 +262,7 @@ def search_docs(args, ctx):
     return "\n".join(f"{path}: {chunk}" for _, path, chunk in best) or "No results."
 
 
-HANDLERS = {"Read": read_file, "Write": write_file, "bash": execute_bash, "skill": run_skill, "LSP": use_lsp, "Edit": edit_file, "Remember": remember, "SearchDocs": search_docs, "WebSearch":web_search}
+HANDLERS = {"Read": read_file, "Write": write_file, "bash": execute_bash, "skill": run_skill, "LSP": use_lsp, "Edit": edit_file, "Remember": remember, "SearchDocs": search_docs, "WebSearch":web_search, "FetchPage":fetch_page}
 
 def load_rules(path=".harness/settings.json"):
     if not os.path.isfile(path):

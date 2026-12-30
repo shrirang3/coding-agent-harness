@@ -167,6 +167,19 @@ TOOLS = [
                     },
                 },
 
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "FetchPage",
+                        "description": "Read the full text of one web page. Use it when a search result looks right but its snippet is not enough.",
+                        "parameters": {
+                            "type": "object",
+                            "required": ["url"],
+                            "properties": {"url": {"type": "string", "description": "The full URL, starting with https://."}},
+                        },
+                    },
+                },
+
 ]
 
 LSP_TOOLS = [
