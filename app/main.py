@@ -148,7 +148,10 @@ TOOLS = [
                         "parameters": {
                             "type": "object",
                             "required": ["prompt"],
-                            "properties": {"prompt": {"type": "string", "description": "The full task, with every detail the subagent needs."}},
+                            "properties": {
+                                "prompt": {"type": "string", "description": "The full task, with every detail the subagent needs."},
+                                "role": {"type": "string", "description": "Optional. A role from the list in the system message. It sets the subagent's instructions and tools."}
+                                },
                         },
                     },
             },
@@ -227,6 +230,19 @@ def load_skill_prompt():
         "\n\nIf a skill matches the user's request, call the skill tool with its name\n"
         "and follow the instructions it returns."
     )
+ROLES = pathlib.Path(".harness/agents")
+
+def load_role(name):
+    path=ROLES / f"{pathlib.Path(name).name}.md"
+    if not path.exists():
+        raise ValueError(f"no role named {name}")
+    _, header, body=path.read_text().split("---", 2)
+    meta=dict(line.split(": ", 1) for line in header.strip().splitlines())
+    return meta, body.strip()
+
+def load_roles_prompt():
+    roles = [f"- {path.stem}: {load_role(path.stem)[0]['description']}" for path in sorted(ROLES.glob("*.md"))]
+    return "Roles for Agent tool:\n" + "\n".join(roles) if roles else None
 
 def ask_model(client, messages, tools=None):
     extra = {"tools": tools} if tools else {}
@@ -306,7 +322,10 @@ def agent_loop(client, messages, lsp_client=None, tools=None):
         #         "content": result
         #     })
         #The old loop did two jobs at once: run a tool, then save its result. Now they're separate: run everything first, then save the results in order.
+        offered = {t["function"]["name"] for t in tools}
         def run(tool):
+            if tool.function.name not in offered:
+                return f"Error: unknown tool {tool.function.name} is not available to this agent. Available: {', '.join(offered)}"
             return run_tool(tool.function.name, tool.function.arguments, ctx)
 
         calls = response.tool_calls
@@ -332,7 +351,13 @@ def agent_loop(client, messages, lsp_client=None, tools=None):
 # Without Agent in its tools, a subagent isn't offered a way to start more subagent
 def delegate(args, ctx):
     tools = [t for t in TOOLS if t["function"]["name"] != "Agent"]
-    return agent_loop(ctx["client"], [{"role": "user", "content": args["prompt"]}], tools=tools)
+    messages=[{"role": "user", "content": args["prompt"]}]
+    if args.get("role"):
+        meta, body = load_role(args["role"])
+        names = [name.strip() for name in meta["tools"].split(",")]
+        tools = [t for t in tools if t["function"]["name"] in names]
+        messages.insert(0, {"role": "system", "content": body})
+    return agent_loop(ctx["client"], messages, tools=tools)
 HANDLERS["Agent"] = delegate
 
 def make_plan(client, messages):
@@ -371,7 +396,7 @@ def main():
         raise RuntimeError("OPENROUTER_API_KEY is not set. Copy .env.example to .env and add your key.")
 
     client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
-    notes=[load_skill_prompt()]
+    notes=[load_skill_prompt(), load_roles_prompt()]
     for path in (pathlib.Path("AGENTS.md"), MEMORY):
         if path.exists():
             notes.append(f"# {path}\n{path.read_text()}")
