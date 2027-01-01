@@ -365,12 +365,22 @@ def make_plan(client, messages):
     reply=ask_model(client, messages + [{"role": "user", "content": request}]).choices[0].message.content
     return json.loads(reply[reply.index("{"):reply.rindex("}") + 1])["steps"]
 
+REVIEW_TOOLS = ("Read", "SearchDocs", "WebSearch", "FetchPage")
+
+def review(client, task, answer):
+    tools = [t for t in TOOLS if t["function"]["name"] in REVIEW_TOOLS]
+    prompt = (f"Task:\n{task}\n\nAnswer from another agent:\n{answer}\n\n"
+              "Check it. Open the files or pages yourself instead of trusting the answer. "
+              "If it is right and complete, reply only APPROVED. Otherwise list the problems.")
+    return agent_loop(client, [{"role": "user", "content": prompt}], tools=tools) or ""
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("-p", required=True)
     p.add_argument("--plan", action="store_true")
     p.add_argument("--verify")
     p.add_argument("--session")
+    p.add_argument("--review", action="store_true")
     args = p.parse_args()
 
     tokens=args.p.split(" ")
@@ -424,6 +434,18 @@ def main():
 
     else:
         result = agent_loop(client, messages, lsp_client=lsp_client)
+
+    if args.review:
+        for attempt in range(2):
+            verdict = review(client, args.p, result)
+            if verdict.strip().startswith("APPROVED"):
+                break
+            print(f"[review {attempt + 1}] {verdict}", file=sys.stderr)
+            messages.append({"role": "user", "content": f"A reviewer found problems:\n{verdict}\n\nFix them, then give the full answer again."})
+            result = agent_loop(client, messages, lsp_client=lsp_client)
+        else:
+            print("[the final answer was not approved by a reviewer]", file=sys.stderr)
+
 
     if args.verify:
         for attempt in range(3):
