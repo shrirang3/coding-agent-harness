@@ -182,6 +182,27 @@ TOOLS = [
                         },
                     },
                 },
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "ShareNote",
+                        "description": "Share a finding with the other agents working on this task. Use it for facts that change their work, in one or two sentences.",
+                        "parameters": {
+                            "type": "object",
+                            "required": ["note"],
+                            "properties": {"note": {"type": "string", "description": "One short, self-contained finding."}},
+                        },
+                    },
+                },
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "ReadNotes",
+                        "description": "Read the findings other agents have shared. Use it before you start a task and again before your final answer.",
+                        "parameters": {"type": "object", "properties": {}},
+                    },
+                },
+
 
 ]
 

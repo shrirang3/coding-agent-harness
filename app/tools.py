@@ -239,6 +239,15 @@ def remember(args, ctx):
         f.write(args["fact"] + "\n")
     return "Saved"
 
+BOARD =[]
+
+def shared_note(args, ctx):
+    BOARD.append(args["note"])
+    return "Shared"
+
+def read_shared_notes(args, ctx):
+    return "\n".join(f"- {note}" for note in BOARD) or "No notes yet."
+
 
 ##rag implementation
 
@@ -262,7 +271,7 @@ def search_docs(args, ctx):
     return "\n".join(f"{path}: {chunk}" for _, path, chunk in best) or "No results."
 
 
-HANDLERS = {"Read": read_file, "Write": write_file, "bash": execute_bash, "skill": run_skill, "LSP": use_lsp, "Edit": edit_file, "Remember": remember, "SearchDocs": search_docs, "WebSearch":web_search, "FetchPage":fetch_page}
+HANDLERS = {"Read": read_file, "Write": write_file, "bash": execute_bash, "skill": run_skill, "LSP": use_lsp, "Edit": edit_file, "Remember": remember, "SearchDocs": search_docs, "WebSearch":web_search, "FetchPage":fetch_page, "ShareNote": shared_note, "ReadNotes": read_shared_notes}
 
 def load_rules(path=".harness/settings.json"):
     if not os.path.isfile(path):
