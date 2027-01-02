@@ -7,7 +7,7 @@ import sys
 
 from openai import OpenAI
 
-from app.agent import agent_loop, make_plan, review
+from app.agent import agent_loop, make_plan, review, Stopped
 from app.lsp_client import LSPClient
 from app.mcp_client import load_mcp_tools
 from app.schemas import TOOLS
@@ -104,5 +104,11 @@ def main():
         session.write_text(json.dumps([m for m in messages if m["role"] != "system"], indent=2))
     print(result)
 
+def cli():
+    try:
+        main()
+    except Stopped as e:
+        sys.exit(f"Stopped: {e}")
+
 if __name__ == "__main__":
-    main()
+    cli()

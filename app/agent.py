@@ -3,7 +3,7 @@ import json
 import os
 import sys
 import time
-
+import threading
 import openai
 
 from app.lsp_client import lsp_poll_diagnostics
@@ -17,7 +17,17 @@ FALLBACK_MODEL = os.getenv("OPENROUTER_FALLBACK_MODEL")
 
 COMPACT_TOKENS = int(os.getenv("HARNESS_COMPACT_TOKENS", "100000"))
 
+MAX_TOKENS = int(os.getenv("HARNESS_MAX_TOKENS", "0"))  # 0 means no limit
+SPENT = 0
+SPENT_LOCK = threading.Lock()
+
+class Stopped(Exception):
+    pass
+
 def ask_model(client, messages, tools=None):
+    global SPENT
+    if MAX_TOKENS and SPENT >= MAX_TOKENS:
+        raise Stopped(f"token budget of {MAX_TOKENS} used up")
     extra = {"tools": tools} if tools else {}
     started = time.monotonic()
     models = [m for m in (MODEL, FALLBACK_MODEL) if m]
@@ -35,6 +45,9 @@ def ask_model(client, messages, tools=None):
     if not chat.choices:
         raise RuntimeError("no choices in response")
     usage = chat.usage
+    if usage:
+        with SPENT_LOCK:
+            SPENT+=usage.total_tokens
     trace(type="llm", model=chat.model,
           input_tokens=usage.prompt_tokens if usage else 0,
           output_tokens=usage.completion_tokens if usage else 0,
@@ -112,7 +125,7 @@ def agent_loop(client, messages, lsp_client=None, tools=None):
         # we check and compact after execting all current tool calls
         if chat.usage and chat.usage.prompt_tokens > COMPACT_TOKENS:
             compact(client, messages)
-    sys.exit(f"Stopped: step limit of {MAX_STEPS} reached")
+    raise Stopped(f"step limit of {MAX_STEPS} reached")
 
 # Without Agent in its tools, a subagent isn't offered a way to start more subagent
 def delegate(args, ctx):

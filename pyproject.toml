@@ -9,7 +9,7 @@ dependencies = [
 ]
 
 [project.scripts]
-harness = "app.main:main"
+harness = "app.main:cli"
 
 [build-system]
 requires = ["hatchling"]
