@@ -18,6 +18,17 @@ from app.tools import HANDLERS, MEMORY, shorten
 API_KEY = os.getenv("OPENROUTER_API_KEY")
 BASE_URL = os.getenv("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
 
+def close_open_calls(messages):
+    answered = {m["tool_call_id"] for m in messages if m["role"] == "tool"}
+    fixed =[]
+    for m in messages:
+        fixed.append(m)
+        for call in m.get("tool_calls") or []:
+            if call["id"] not in answered:
+                fixed.append({"role": "tool", "tool_call_id": call["id"],
+                              "content": "Interrupted: the program stopped here. This may or may not have happened. Check before trying again."})
+    return fixed
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("-p", required=True)
@@ -41,10 +52,22 @@ def main():
     else:
         messages=[{"role": "user", "content": args.p}]
 
+    # if args.session:
+    #     session=pathlib.Path(".harness/sessions") / f"{pathlib.Path(args.session).name}.json"
+    #     if session.exists():
+    #         messages=json.loads(session.read_text()) + messages
+
+    save = None
     if args.session:
         session=pathlib.Path(".harness/sessions") / f"{pathlib.Path(args.session).name}.json"
         if session.exists():
-            messages=json.loads(session.read_text()) + messages
+            messages=close_open_calls(json.loads(session.read_text())) + messages
+
+        def save():
+            session.parent.mkdir(parents=True, exist_ok=True)
+            temp = session.with_suffix(".tmp")
+            temp.write_text(json.dumps([m for m in messages if m["role"] != "system"], indent=2))
+            os.replace(temp, session)
 
     if not API_KEY:
         raise RuntimeError("OPENROUTER_API_KEY is not set. Copy .env.example to .env and add your key.")
@@ -72,10 +95,10 @@ def main():
         for number, step in enumerate(steps, start=1):
             print(f"[step {number}/{len(steps)}] {step}", file=sys.stderr)
             messages.append({"role": "user", "content": f"Step {number} of {len(steps)}: {step}"})
-            result = agent_loop(client, messages, lsp_client=lsp_client)
+            result = agent_loop(client, messages, lsp_client=lsp_client, save=save)
 
     else:
-        result = agent_loop(client, messages, lsp_client=lsp_client)
+        result = agent_loop(client, messages, lsp_client=lsp_client, save=save)
 
     if args.review:
         for attempt in range(2):
@@ -84,7 +107,7 @@ def main():
                 break
             print(f"[review {attempt + 1}] {verdict}", file=sys.stderr)
             messages.append({"role": "user", "content": f"A reviewer found problems:\n{verdict}\n\nFix them, then give the full answer again."})
-            result = agent_loop(client, messages, lsp_client=lsp_client)
+            result = agent_loop(client, messages, lsp_client=lsp_client, save=save)
         else:
             print("[the final answer was not approved by a reviewer]", file=sys.stderr)
 
@@ -98,7 +121,7 @@ def main():
                 sys.exit("Stopped: the check still fails after 3 rounds")
             print(f"[check failed, round {attempt + 1}]", file=sys.stderr)
             messages.append({"role": "user", "content": f"The check `{args.verify}` failed:\n{shorten(check.stdout)}"})
-            result = agent_loop(client, messages, lsp_client=lsp_client)
+            result = agent_loop(client, messages, lsp_client=lsp_client, save=save)
     if args.session:
         session.parent.mkdir(parents=True, exist_ok=True)
         session.write_text(json.dumps([m for m in messages if m["role"] != "system"], indent=2))

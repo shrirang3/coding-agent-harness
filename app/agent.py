@@ -65,7 +65,7 @@ def compact(client, messages):
     print("[compacted history]", file=sys.stderr)
 
 
-def agent_loop(client, messages, lsp_client=None, tools=None):
+def agent_loop(client, messages, lsp_client=None, tools=None, save=None):
 
     MAX_STEPS = int(os.getenv("HARNESS_MAX_STEPS", "50"))
 
@@ -91,6 +91,8 @@ def agent_loop(client, messages, lsp_client=None, tools=None):
             } for tool in response.tool_calls
             ]
         messages.append(messages_dict)
+        if save:
+            save()
 
         if not response.tool_calls:
             return response.content
@@ -121,7 +123,8 @@ def agent_loop(client, messages, lsp_client=None, tools=None):
                 "tool_call_id": tool.id,
                 "content": result
             })
-
+        if save:
+            save()
         # we check and compact after execting all current tool calls
         if chat.usage and chat.usage.prompt_tokens > COMPACT_TOKENS:
             compact(client, messages)
