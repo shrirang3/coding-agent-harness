@@ -59,8 +59,12 @@ or handed to another model.
 **Layout:**
 
 ```
-app/main.py         command line, agent loop, subagents, planning, review
-app/tools.py        tool handlers, permissions, tracing
+app/main.py         command line, sessions, verification
+app/agent.py        agent loop, compaction, subagents, planning, review
+app/tools.py        tool handlers, tracing
+app/schemas.py      tool definitions sent to the model
+app/permissions.py  allow, ask and deny rules
+app/skills.py       skills and roles
 app/web.py          web search and page reading
 app/lsp_client.py   language server client
 app/mcp_client.py   MCP client            app/mcp_server.py   example MCP server

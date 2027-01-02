@@ -12,6 +12,7 @@ import shlex
 import subprocess
 import threading
 import time
+import urllib.parse
 
 # How long to wait for diagnostics after a document changed. Servers publish them
 # whenever they are ready, so this trades latency for catching errors immediately.
@@ -134,3 +135,125 @@ class LSPClient:
                 )
             self.awaiting.clear()
             return {"cursor": len(self.received), "notifications": self.received[after:]}
+
+
+DOC_VERSIONS ={}
+DIAG_CURSOR=0
+SHOWN_DIAGS={}
+
+def lsp_open(lsp_client, file_path):
+    path=os.path.abspath(file_path)
+    uri=pathlib.Path(path).as_uri()
+
+    if uri not in DOC_VERSIONS:
+        with open(path) as f:
+            text=f.read()
+            lsp_client.notify("textDocument/didOpen",{
+            "textDocument": {
+            "uri": uri,
+            "languageId": lsp_client.extension_to_language.get(os.path.splitext(path)[1]),
+            "version": 1,
+            "text": text
+            }
+        })
+        DOC_VERSIONS[uri] = 1
+    return uri
+
+def lsp_sync_write(lsp_client, file_path, text):
+    uri=pathlib.Path(os.path.abspath(file_path)).as_uri()
+    if uri in DOC_VERSIONS:
+        DOC_VERSIONS[uri] += 1
+        lsp_client.notify("textDocument/didChange", {
+            "textDocument": {
+                "uri": uri,
+                "version": DOC_VERSIONS[uri]
+            },
+            "contentChanges" : [
+                {
+                    "text": text
+                }
+            ]
+        })
+    else:
+        lsp_open(lsp_client, file_path)
+
+def lsp_go_to_definition(lsp_client, args):
+    uri=lsp_open(lsp_client, args["filePath"])
+    result=lsp_client.request("textDocument/definition",{
+        "textDocument": {"uri": uri},
+        "position": {"line": args["line"]-1, "character": args["character"]-1}
+    })
+
+    if isinstance(result, dict) and "result" in result:
+        result=result["result"]
+    if not result:
+        return "No definition found."
+    if isinstance(result, list):
+        result=result[0]
+
+
+    def_path = urllib.parse.unquote(urllib.parse.urlparse(result["uri"]).path)
+    start = result["range"]["start"]
+    return f"Defined in {os.path.relpath(def_path)}:{start['line'] + 1}:{start['character'] + 1}"
+
+def lsp_find_references(lsp_client, args):
+    uri=lsp_open(lsp_client, args["filePath"])
+    result=lsp_client.request("textDocument/references",{
+        "textDocument": {"uri": uri},
+        "position": {"line": args["line"]-1, "character": args["character"]-1},
+        "context": {"includeDeclaration": True}
+    })
+
+    if isinstance(result, dict) and "result" in result:
+        result=result["result"]
+    if not result:
+        return "No references found"
+
+    by_file={}
+    for loc in result:
+        file_path = os.path.relpath(urllib.parse.unquote(urllib.parse.urlparse(loc["uri"]).path))
+        start = loc["range"]["start"]
+        by_file.setdefault(file_path, []).append(f"  Line {start['line'] + 1}:{start['character'] + 1}")
+    out=[f"Found {len(result)} references across {len(by_file)} files:"]
+    for path, lines in by_file.items():
+        out += ["", f"{path}:"] + lines
+    return "\n".join(out)
+
+def lsp_poll_diagnostics(lsp_client):
+    global DIAG_CURSOR
+    r=lsp_client.notifications(after=DIAG_CURSOR, timeout_ms=0)
+    DIAG_CURSOR=r["cursor"]
+
+    #keeping latest cuurent report per file
+    latest={}
+    for n in r["notifications"]:
+        if n.get("method")!="textDocument/publishDiagnostics":
+            continue
+        p=n["params"]
+        version=p.get("version")
+        if version is not None and version != DOC_VERSIONS.get(p["uri"]):
+            continue
+        latest[p["uri"]]=p["diagnostics"]
+
+    #diff each files report against what the model already saw
+    new={}
+    for uri, diags in latest.items():
+        current=set()
+        for d in diags:
+            s=d["range"]["start"]
+            current.add((s["line"]+1, s["character"]+1, d["message"]))
+        fresh = current - SHOWN_DIAGS.get(uri, set())
+        SHOWN_DIAGS[uri] = current
+        if fresh:
+            path=os.path.relpath(urllib.parse.unquote(urllib.parse.urlparse(uri).path))
+            new[path]=sorted(fresh)
+
+    # format
+    if not new:
+        return ""
+    out=["<new-diagnostics>The following new diagnostic issues were detected:"]
+
+    for path, issues in new.items():
+        out+=["", f"{path}:"] + [f"  [Line {l}:{c}] {m}" for l, c, m in issues]
+
+    return "\n".join(out) + "</new-diagnostics>"

@@ -1,172 +1,22 @@
-import fnmatch
+import collections
+import json
+import math
 import os
 import pathlib
-import subprocess
-import sys
-import time
-import urllib.parse
-import json
-import signal
-import collections
-import math
 import re
+import signal
+import subprocess
+import time
 
+from app.lsp_client import lsp_find_references, lsp_go_to_definition, lsp_sync_write
+from app.permissions import allowed
+from app.skills import skill_body, skill_meta
 from app.web import web_search, fetch_page
-
-DOC_VERSIONS ={}
-DIAG_CURSOR=0
-SHOWN_DIAGS={}
 
 BASH_TIMEOUT = int(os.getenv("HARNESS_BASH_TIMEOUT", "120"))
 MAX_TOOL_OUTPUT = int(os.getenv("HARNESS_MAX_TOOL_OUTPUT", "30000"))
 
 MEMORY = pathlib.Path(".harness/memory.md")
-
-def lsp_open(lsp_client, file_path):
-    path=os.path.abspath(file_path)
-    uri=pathlib.Path(path).as_uri()
-
-    if uri not in DOC_VERSIONS:
-        with open(path) as f:
-            text=f.read()
-            lsp_client.notify("textDocument/didOpen",{
-            "textDocument": {
-            "uri": uri,
-            "languageId": lsp_client.extension_to_language.get(os.path.splitext(path)[1]),
-            "version": 1,
-            "text": text
-            }
-        })
-        DOC_VERSIONS[uri] = 1
-    return uri
-
-def lsp_sync_write(lsp_client, file_path, text):
-    uri=pathlib.Path(os.path.abspath(file_path)).as_uri()
-    if uri in DOC_VERSIONS:
-        DOC_VERSIONS[uri] += 1
-        lsp_client.notify("textDocument/didChange", {
-            "textDocument": {
-                "uri": uri,
-                "version": DOC_VERSIONS[uri]
-            },
-            "contentChanges" : [
-                {
-                    "text": text
-                }
-            ]
-        })
-    else:
-        lsp_open(lsp_client, file_path)
-
-def lsp_go_to_definition(lsp_client, args):
-    uri=lsp_open(lsp_client, args["filePath"])
-    result=lsp_client.request("textDocument/definition",{
-        "textDocument": {"uri": uri},
-        "position": {"line": args["line"]-1, "character": args["character"]-1}
-    })
-
-    if isinstance(result, dict) and "result" in result:
-        result=result["result"]
-    if not result:
-        return "No definition found."
-    if isinstance(result, list):
-        result=result[0]
-
-
-    def_path = urllib.parse.unquote(urllib.parse.urlparse(result["uri"]).path)
-    start = result["range"]["start"]
-    return f"Defined in {os.path.relpath(def_path)}:{start['line'] + 1}:{start['character'] + 1}"
-
-def lsp_find_references(lsp_client, args):
-    uri=lsp_open(lsp_client, args["filePath"])
-    result=lsp_client.request("textDocument/references",{
-        "textDocument": {"uri": uri},
-        "position": {"line": args["line"]-1, "character": args["character"]-1},
-        "context": {"includeDeclaration": True}
-    })
-
-    if isinstance(result, dict) and "result" in result:
-        result=result["result"]
-    if not result:
-        return "No references found"
-
-    by_file={}
-    for loc in result:
-        file_path = os.path.relpath(urllib.parse.unquote(urllib.parse.urlparse(loc["uri"]).path))
-        start = loc["range"]["start"]
-        by_file.setdefault(file_path, []).append(f"  Line {start['line'] + 1}:{start['character'] + 1}")
-    out=[f"Found {len(result)} references across {len(by_file)} files:"]
-    for path, lines in by_file.items():
-        out += ["", f"{path}:"] + lines
-    return "\n".join(out)
-
-def lsp_poll_diagnostics(lsp_client):
-    global DIAG_CURSOR
-    r=lsp_client.notifications(after=DIAG_CURSOR, timeout_ms=0)
-    DIAG_CURSOR=r["cursor"]
-
-    #keeping latest cuurent report per file
-    latest={}
-    for n in r["notifications"]:
-        if n.get("method")!="textDocument/publishDiagnostics":
-            continue
-        p=n["params"]
-        version=p.get("version")
-        if version is not None and version != DOC_VERSIONS.get(p["uri"]):
-            continue
-        latest[p["uri"]]=p["diagnostics"]
-
-    #diff each files report against what the model already saw
-    new={}
-    for uri, diags in latest.items():
-        current=set()
-        for d in diags:
-            s=d["range"]["start"]
-            current.add((s["line"]+1, s["character"]+1, d["message"]))
-        fresh = current - SHOWN_DIAGS.get(uri, set())
-        SHOWN_DIAGS[uri] = current
-        if fresh:
-            path=os.path.relpath(urllib.parse.unquote(urllib.parse.urlparse(uri).path))
-            new[path]=sorted(fresh)
-
-    # format
-    if not new:
-        return ""
-    out=["<new-diagnostics>The following new diagnostic issues were detected:"]
-
-    for path, issues in new.items():
-        out+=["", f"{path}:"] + [f"  [Line {l}:{c}] {m}" for l, c, m in issues]
-
-    return "\n".join(out) + "</new-diagnostics>"
-
-
-
-def skill_meta(name):
-    with open(f".claude/skills/{name}/SKILL.md") as f:
-        frontmatter = f.read().split("---", 2)[1]
-    meta = {}
-    for line in frontmatter.splitlines():
-        if ":" in line:
-            key, value = line.split(":", 1)
-            meta[key.strip()] = value.strip()
-    return meta
-
-
-def skill_body(name, skill_args):
-    folder = f".claude/skills/{name}"
-    with open(f".claude/skills/{name}/SKILL.md") as f:
-        body = f.read().split("---", 2)[2].strip()  # everything after frontmatter
-    for i, arg in enumerate(skill_args):
-        body = body.replace(f"$ARGUMENTS[{i}]", arg)
-        body = body.replace(f"${i}", arg)
-    header=(f"Skill: {name} (located at {folder})\n"
-                "Paths in the instruction below are relative to that folder.")
-    body = body.replace("$ARGUMENTS", " ".join(skill_args))
-    return f"{header}\n\n{body}"
-
-
-
-
 
 def workspace_path(path):
     root = pathlib.Path.cwd().resolve()
@@ -270,27 +120,6 @@ def search_docs(args, ctx):
 
 
 HANDLERS = {"Read": read_file, "Write": write_file, "bash": execute_bash, "skill": run_skill, "LSP": use_lsp, "Edit": edit_file, "Remember": remember, "SearchDocs": search_docs, "WebSearch":web_search, "FetchPage":fetch_page, "ShareNote": shared_note, "ReadNotes": read_shared_notes}
-
-def load_rules(path=".harness/settings.json"):
-    if not os.path.isfile(path):
-        return {}
-    with open(path) as f:
-        return json.load(f)
-
-RULES = load_rules()
-
-def matches(rule, name, args):
-    tool, _, pattern = rule.partition("(")
-    target = args.get("command") or args.get("path") or ""
-    return fnmatch.fnmatchcase(name, tool) and (not pattern or fnmatch.fnmatchcase(target, pattern[:-1]))
-
-def allowed(name, args):
-    if any(matches(rule, name, args) for rule in RULES.get("deny", [])):
-        return False
-    if any(matches(rule, name, args) for rule in RULES.get("ask", [])):
-        print(f"Allow {name} {json.dumps(args)}? [y/N] ", end="", file=sys.stderr, flush=True)
-        return sys.stdin.readline().strip().lower() == "y"
-    return True
 
 def shorten(text):
     if len(text) <= MAX_TOOL_OUTPUT:
