@@ -165,10 +165,8 @@ def skill_body(name, skill_args):
     return f"{header}\n\n{body}"
 
 
-################## older imports  ####################################
 
 
-####### tool functions start ###########
 
 def workspace_path(path):
     root = pathlib.Path.cwd().resolve()

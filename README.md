@@ -1,9 +1,9 @@
 # Coding agent harness
 
-A coding agent in about 1,000 lines of Python, with no agent framework. It reads, edits and runs code in your project, checks its own work, uses MCP servers and splits work between parallel subagents. The only dependency is the `openai` client.
+A coding agent in about 1,000 lines of Python, with no agent framework. It reads, edits and runs code in your project, checks its own work, uses MCP servers and splits work between parallel subagents. It can also search the web and have a second agent review its answer. The only dependency is the `openai` client.
 
 ```sh
-./your_program.sh -p "test_calc.py fails. Find the bug and fix it." --verify "python3 test_calc.py"
+harness -p "test_calc.py fails. Find the bug and fix it." --verify "python3 test_calc.py"
 ```
 
 ## How it fits together
@@ -20,8 +20,9 @@ The model never does anything itself. It asks for a tool, the harness decides wh
 
 | File | Job |
 | --- | --- |
-| `app/main.py` | Command line, tool schemas, agent loop, compaction, planning, sessions |
+| `app/main.py` | Command line, tool schemas, agent loop, compaction, planning, roles, review, sessions |
 | `app/tools.py` | Tool handlers, permissions, tracing |
+| `app/web.py` | Web search and page reading through Tavily |
 | `app/lsp_client.py` | Language Server Protocol over stdio |
 | `app/mcp_client.py`, `app/mcp_server.py` | MCP over stdio: a client, and a small example server |
 | `app/server.py` | `POST /run` with a bearer token |
@@ -53,11 +54,19 @@ The model never does anything itself. It asks for a tool, the harness decides wh
 - **Each starts with a clean history** and returns only its answer, so the main context stays small.
 - **Only `Agent` calls run in parallel.** A `Write` followed by a `bash` depends on the order, so other tools run one by one.
 - **Subagents are not offered the `Agent` tool,** which stops them from multiplying.
+- **A role limits what a subagent can do.** A file in `.harness/agents/` holds its instructions and its tools. The loop refuses every tool that was not offered, because a model can ask for one it was never shown.
+- **They share findings on a blackboard.** `ShareNote` and `ReadNotes` use one list in memory, which works because subagents are threads in one process.
+
+### Web research
+
+- **Web text is marked as untrusted.** The markers carry a random value, so a page cannot fake the end of its own block.
+- **Markers lower the risk of prompt injection but do not remove it.** Give web research to a role that has no `bash` and no `Write`.
 
 ### Trust, but verify
 
 - **`--verify` believes the exit code, not the model.** If the command fails, its output goes back to the model. After three failed checks the run exits with 1.
 - **`--plan` asks for the steps without offering any tools,** so planning cannot change anything. The code then works through the steps, not the model.
+- **`--review` asks a second agent** that sees only the task and the answer, and has only tools that read. Problems go back to the author, twice at most. A review is an opinion, so it warns where `--verify` fails.
 - **Evals start each task in an empty folder** and judge the files it leaves behind.
 
 ### Models and MCP
@@ -72,7 +81,7 @@ The model never does anything itself. It asks for a tool, the harness decides wh
 | --- | --- | --- |
 | Permission rules | Deny a tool or command, or ask first | Command patterns can be worked around |
 | Workspace check | Keeps `Read`, `Write` and `Edit` inside the folder, symlinks included | Does not cover `bash` |
-| Hidden key | Removes the API key from the environment of `bash` | Does not hide a `.env` file in the folder |
+| Hidden keys | Removes every `*_API_KEY` variable from the environment of `bash` | Does not hide a `.env` file in the folder |
 | Container | Limits everything, `bash` included, to one mounted folder | The network is still open |
 
 **By default `bash` runs without asking.** Add rules in `.harness/settings.json`, or use the container:
@@ -86,8 +95,12 @@ The model never does anything itself. It asks for a tool, the harness decides wh
 You need [uv](https://docs.astral.sh/uv/) and an [OpenRouter](https://openrouter.ai/keys) key. Any OpenAI-compatible endpoint works through `OPENROUTER_BASE_URL`.
 
 ```sh
-cp .env.example .env      # then add your key
-./your_program.sh -p "What does this project do?"
+git clone https://github.com/shrirang3/coding-agent-harness && cd coding-agent-harness
+uv tool install .
+export OPENROUTER_API_KEY=...      # every setting is in .env.example
+
+cd ~/your-project
+harness -p "What does this project do?"
 ```
 
 It works in the folder you run it from.
@@ -97,6 +110,7 @@ It works in the folder you run it from.
 | `-p "..."` | The task. `/name` at the start runs a skill |
 | `--plan` | Plan first, then work step by step |
 | `--verify "pytest -q"` | Check the result, and try again if it fails |
+| `--review` | Have a second agent check the answer |
 | `--session NAME` | Continue an earlier conversation |
 
 **In a container.** Run it from the project you want to work on, not from this folder, because the agent can read a mounted `.env`:
@@ -110,6 +124,7 @@ docker run --rm -i --env-file /path/to/.env -v "$PWD:/workspace" harness -p "Fix
 
 ```sh
 export HARNESS_SERVER_TOKEN=choose-a-long-random-string      # in both terminals
+cp .env.example .env      # then add your key
 uv run --env-file .env python -m app.server --port 8000
 curl localhost:8000/run -H "Authorization: Bearer $HARNESS_SERVER_TOKEN" -d '{"prompt": "hi"}'
 ```
@@ -120,6 +135,7 @@ curl localhost:8000/run -H "Authorization: Bearer $HARNESS_SERVER_TOKEN" -d '{"p
 | --- | --- |
 | `AGENTS.md` | Instructions for every run |
 | `.claude/skills/NAME/SKILL.md` | Skills. `context: fork` runs one in a subagent |
+| `.harness/agents/NAME.md` | Roles for subagents |
 | `.mcp.json` | MCP servers |
 | `docs/**/*.md` | What `SearchDocs` searches |
 | `.harness/settings.json` | Permission rules |
@@ -131,20 +147,13 @@ curl localhost:8000/run -H "Authorization: Bearer $HARNESS_SERVER_TOKEN" -d '{"p
 | --- | --- | --- |
 | `OPENROUTER_MODEL` | `z-ai/glm-5.3:free` | Main model |
 | `OPENROUTER_FALLBACK_MODEL` | none | Used when the main model is unavailable |
+| `TAVILY_API_KEY` | none | Needed for web search |
 | `HARNESS_MAX_STEPS` | 50 | Model calls per agent loop |
 | `HARNESS_COMPACT_TOKENS` | 100000 | Prompt size that triggers compaction |
 | `HARNESS_BASH_TIMEOUT` | 120 | Seconds per command |
 | `HARNESS_MAX_TOOL_OUTPUT` | 30000 | Characters kept per result |
 | `HARNESS_TRACE` | off | File for one JSON line per model and tool call |
 | `LSP_COMMAND` | off | For example `pyright-langserver --stdio` |
-
-## Tests
-
-```sh
-./check 1-38
-```
-
-The tests run the real program against a scripted model on localhost. They need no key, network or money, and can force cases that are hard to get from a real model, such as one that claims success without doing the work.
 
 ## Known limits
 
@@ -154,6 +163,6 @@ The tests run the real program against a scripted model on localhost. They need 
 - The HTTP server handles one request at a time.
 - Answers are not streamed.
 
-## Credits
+## Acknowledgements
 
-The early stages follow the [CodeCrafters "Build your own Claude Code"](https://codecrafters.io/challenges/claude-code) challenge, and the later ones draw on [Agentic AI from Scratch](https://agentic-ai-from-scratch.vercel.app/). This project is not affiliated with either. The step-by-step tutorials are in [`roadmap/`](roadmap).
+Inspired by the [CodeCrafters Claude Code challenge](https://codecrafters.io/challenges/claude-code) and [Agentic AI from Scratch](https://agentic-ai-from-scratch.vercel.app/).

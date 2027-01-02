@@ -14,7 +14,7 @@ from app.lsp_client import LSPClient
 from app.tools import lsp_poll_diagnostics, run_tool, shorten, skill_body, HANDLERS, MEMORY, trace
 from app.mcp_client import load_mcp_tools
 
-# Configuration comes from the environment; your_program.sh loads it from .env.
+# Configuration comes from the environment.
 API_KEY = os.getenv("OPENROUTER_API_KEY")
 BASE_URL = os.getenv("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
 MODEL = os.getenv("OPENROUTER_MODEL", default="z-ai/glm-5.3:free")
@@ -335,14 +335,7 @@ def agent_loop(client, messages, lsp_client=None, tools=None):
 
 
         ctx={"lsp": lsp_client, "client": client, "agent_loop": agent_loop}
-        # for tool in response.tool_calls:
-        #     result=run_tool(tool.function.name, tool.function.arguments, ctx)
-        #     messages.append({
-        #         "role": "tool",
-        #         "tool_call_id": tool.id,
-        #         "content": result
-        #     })
-        #The old loop did two jobs at once: run a tool, then save its result. Now they're separate: run everything first, then save the results in order.
+        # Run every call first, then save the results in order.
         offered = {t["function"]["name"] for t in tools}
         def run(tool):
             if tool.function.name not in offered:
@@ -441,9 +434,7 @@ def main():
         TOOLS.append(schema)
         HANDLERS[name] = func
 
-    # result = agent_loop(client, messages, lsp_client=lsp_client)
-    # print(result)
-    #running agent loop on each plan steps.
+    # With --plan, run the agent loop once for each step.
     if args.plan:
         steps = make_plan(client, messages)
         if not steps:
